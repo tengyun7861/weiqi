@@ -41,6 +41,8 @@ cmake --install build-msvc --config Release --prefix build-msvc\site-package
 
 ## KataGo
 
+也可使用不需要模型的 GNU Go，安装与启动方法见 [GNU Go 接入说明](../docs/gnugo.md)。设置 `WEIQI_AI_ENGINE=gnugo` 后使用 GNU Go；保留默认配置时仍使用下面的 KataGo 参数。
+
 ```powershell
 $env:WEIQI_KATAGO_COMMAND = 'D:\KataGo\katago.exe gtp -config D:\KataGo\gtp.cfg -model D:\KataGo\model.bin.gz'
 $env:WEIQI_KATAGO_TIMEOUT_MS = '30000'

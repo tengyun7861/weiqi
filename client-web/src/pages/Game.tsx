@@ -34,7 +34,7 @@ export function Game({ model }: { model: WeiqiModel }) {
           : model.canPlay
             ? '轮到你了，落下一子吧'
             : state.aiWhite && state.currentPlayer === 'white'
-              ? 'KataGo 正在思考'
+              ? 'AI 正在思考'
               : '等待对手行棋'
   return (
     <>

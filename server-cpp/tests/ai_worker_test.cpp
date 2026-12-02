@@ -19,6 +19,8 @@ template <class Predicate> void await(Predicate predicate) {
 
 int main(int argc, char *argv[]) {
     assert(argc == 2);
+    _putenv_s("WEIQI_AI_ENGINE", "katago");
+    _putenv_s("WEIQI_GTP_TIMEOUT_MS", "");
     _putenv_s("WEIQI_KATAGO_COMMAND", argv[1]);
     _putenv_s("WEIQI_GTP_TEST_MOVE", "pass");
     _putenv_s("WEIQI_GTP_TEST_DELAY_MS", "80");

@@ -13,10 +13,38 @@
 namespace weiqi {
 
 KataGoGtp::KataGoGtp() {
-    if (const char *configured = std::getenv("WEIQI_KATAGO_COMMAND"); configured && *configured)
+    const char *selection = std::getenv("WEIQI_AI_ENGINE");
+    if (selection && *selection && std::string(selection) != "katago" && std::string(selection) != "gnugo") {
+        name_ = "AI";
+        reason_ = "WEIQI_AI_ENGINE 只支持 katago 或 gnugo";
+        return;
+    }
+    gnugo_ = selection && std::string(selection) == "gnugo";
+    if (gnugo_) {
+        name_ = "GNU Go";
+        const wchar_t *path = _wgetenv(L"WEIQI_GNUGO_PATH");
+        if (!path || !*path || std::wstring(path).find(L'"') != std::wstring::npos) {
+            reason_ = "请设置 WEIQI_GNUGO_PATH 为 GNU Go 可执行文件的完整路径";
+            return;
+        }
+        int level = 1;
+        if (const char *configured = std::getenv("WEIQI_GNUGO_LEVEL"); configured && *configured) {
+            try {
+                size_t used{};
+                level = std::stoi(configured, &used);
+                if (used != std::string(configured).size() || level < 1 || level > 10)
+                    throw std::invalid_argument("level");
+            } catch (...) {
+                reason_ = "WEIQI_GNUGO_LEVEL 必须是 1 到 10 的整数";
+                return;
+            }
+        }
+        command_line_ = L"\"" + std::wstring(path) + L"\" --mode gtp --quiet --chinese-rules --level " +
+                        std::to_wstring(level);
+    } else if (const wchar_t *configured = _wgetenv(L"WEIQI_KATAGO_COMMAND"); configured && *configured)
         command_line_ = configured;
     else
-        reason_ = "未配置 KataGo：请设置 WEIQI_KATAGO_COMMAND（例如 katago.exe gtp -config ... -model ...）";
+        reason_ = "未配置 AI 引擎：请选择 GNU Go 或配置 WEIQI_KATAGO_COMMAND";
 }
 
 KataGoGtp::~KataGoGtp() {
@@ -37,7 +65,7 @@ bool KataGoGtp::start_locked() {
         !SetHandleInformation(parent_stdout, HANDLE_FLAG_INHERIT, 0) ||
         !CreatePipe(&child_stdin, &parent_stdin, &security, 0) ||
         !SetHandleInformation(parent_stdin, HANDLE_FLAG_INHERIT, 0)) {
-        reason_ = "无法创建 KataGo GTP 管道";
+        reason_ = "无法创建 GTP 管道";
         if (child_stdout)
             CloseHandle(child_stdout);
         if (parent_stdout)
@@ -48,41 +76,44 @@ bool KataGoGtp::start_locked() {
             CloseHandle(parent_stdin);
         return false;
     }
-    STARTUPINFOA startup{};
+    STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     startup.wShowWindow = SW_HIDE;
     startup.hStdInput = child_stdin;
     startup.hStdOutput = child_stdout;
     startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-    std::string executable;
+    std::wstring executable;
     if (command_line_.front() == '"') {
         const auto close = command_line_.find('"', 1);
-        executable = close == std::string::npos ? command_line_ : command_line_.substr(1, close - 1);
+        executable = close == std::wstring::npos ? command_line_ : command_line_.substr(1, close - 1);
     } else
-        executable = command_line_.substr(0, command_line_.find_first_of(" \t"));
+        executable = command_line_.substr(0, command_line_.find_first_of(L" \t"));
     PROCESS_INFORMATION info{};
-    std::vector<char> mutable_command(command_line_.begin(), command_line_.end());
+    std::vector<wchar_t> mutable_command(command_line_.begin(), command_line_.end());
     mutable_command.push_back('\0');
-    const BOOL created = CreateProcessA(executable.c_str(), mutable_command.data(), nullptr, nullptr, TRUE,
+    const BOOL created = CreateProcessW(executable.c_str(), mutable_command.data(), nullptr, nullptr, TRUE,
                                         CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info);
     CloseHandle(child_stdin);
     CloseHandle(child_stdout);
     if (!created) {
         CloseHandle(parent_stdin);
         CloseHandle(parent_stdout);
-        reason_ = "无法启动 KataGo GTP 子进程";
+        reason_ = "无法启动 GTP 子进程";
         return false;
     }
     CloseHandle(info.hThread);
     process_ = info.hProcess;
     stdin_write_ = parent_stdin;
     stdout_read_ = parent_stdout;
-    if (!command_locked("protocol_version")) {
+    const auto version = command_locked("protocol_version");
+    if (!version || *version != "2") {
+        if (version)
+            reason_ = "GTP 引擎必须支持协议版本 2";
         stop();
         return false;
     }
-    reason_ = "KataGo GTP 已就绪";
+    reason_ = name_ + " GTP 已就绪";
     return true;
 }
 
@@ -94,7 +125,7 @@ std::optional<std::string> KataGoGtp::command_locked(const std::string &command)
     if (!WriteFile(static_cast<HANDLE>(stdin_write_), request.data(), static_cast<DWORD>(request.size()),
                    &written, nullptr) ||
         written != request.size()) {
-        reason_ = "向 KataGo GTP 发送命令失败";
+        reason_ = "向 GTP 引擎发送命令失败";
         stop();
         return std::nullopt;
     }
@@ -104,7 +135,10 @@ std::optional<std::string> KataGoGtp::command_locked(const std::string &command)
         return response.find("\n\n") != std::string::npos || response.find("\r\n\r\n") != std::string::npos;
     };
     int timeout_ms = 30000;
-    if (const char *configured = std::getenv("WEIQI_KATAGO_TIMEOUT_MS")) {
+    const char *configured_timeout = std::getenv("WEIQI_GTP_TIMEOUT_MS");
+    if (!configured_timeout || !*configured_timeout)
+        configured_timeout = std::getenv("WEIQI_KATAGO_TIMEOUT_MS");
+    if (const char *configured = configured_timeout) {
         try {
             timeout_ms = std::clamp(std::stoi(configured), 100, 300000);
         } catch (...) {
@@ -114,12 +148,12 @@ std::optional<std::string> KataGoGtp::command_locked(const std::string &command)
     while (!complete_response() && response.size() < 65536) {
         DWORD available{};
         if (std::chrono::steady_clock::now() >= deadline) {
-            reason_ = "KataGo GTP 响应超时";
+            reason_ = "GTP 引擎响应超时";
             stop();
             return std::nullopt;
         }
         if (!PeekNamedPipe(static_cast<HANDLE>(stdout_read_), nullptr, 0, nullptr, &available, nullptr)) {
-            reason_ = "KataGo GTP 意外退出";
+            reason_ = "GTP 引擎意外退出";
             stop();
             return std::nullopt;
         }
@@ -131,14 +165,14 @@ std::optional<std::string> KataGoGtp::command_locked(const std::string &command)
         if (!ReadFile(static_cast<HANDLE>(stdout_read_), buffer.data(), static_cast<DWORD>(buffer.size()),
                       &read, nullptr) ||
             read == 0) {
-            reason_ = "KataGo GTP 意外退出";
+            reason_ = "GTP 引擎意外退出";
             stop();
             return std::nullopt;
         }
         response.append(buffer.data(), read);
     }
     if (!response.starts_with("=")) {
-        reason_ = "KataGo GTP 返回错误：" + response;
+        reason_ = "GTP 引擎返回错误：" + response;
         return std::nullopt;
     }
     auto text = response.substr(1);
@@ -151,7 +185,7 @@ std::optional<std::string> KataGoGtp::command_locked(const std::string &command)
         text.erase(text.begin());
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
         text.pop_back();
-    reason_ = "KataGo GTP 已就绪";
+    reason_ = name_ + " GTP 已就绪";
     return text;
 }
 
@@ -162,11 +196,20 @@ std::string KataGoGtp::status() {
     (void)start_locked();
     return reason_;
 }
+bool KataGoGtp::ready() {
+    return probe().first;
+}
+std::pair<bool, std::string> KataGoGtp::probe() {
+    std::lock_guard lock(mutex_);
+    const bool ready = start_locked();
+    return {ready, reason_};
+}
+
 bool KataGoGtp::new_game(int board_size) {
     std::lock_guard lock(mutex_);
     return command_locked("boardsize " + std::to_string(board_size)).has_value() &&
            command_locked("clear_board").has_value() && command_locked("komi 7.5").has_value() &&
-           command_locked("kata-set-rules chinese").has_value();
+           (gnugo_ || command_locked("kata-set-rules chinese").has_value());
 }
 std::string KataGoGtp::vertex(int x, int y, int board_size) {
     if (x < 0 || y < 0)
@@ -192,12 +235,15 @@ GtpMove KataGoGtp::generate_move(Stone color, int board_size) {
     const auto response = command_locked("genmove " + std::string(color == Stone::black ? "B" : "W"));
     if (!response)
         return {GtpMoveKind::error, -1, -1, reason_};
-    if (*response == "pass")
+    std::string keyword = *response;
+    std::transform(keyword.begin(), keyword.end(), keyword.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (keyword == "pass")
         return {GtpMoveKind::pass};
-    if (*response == "resign")
+    if (keyword == "resign")
         return {GtpMoveKind::resign};
     if (response->size() < 2)
-        return {GtpMoveKind::error, -1, -1, "KataGo 返回了无效坐标"};
+        return {GtpMoveKind::error, -1, -1, "GTP 引擎返回了无效坐标"};
     const char column = static_cast<char>(std::toupper(static_cast<unsigned char>((*response)[0])));
     int row{};
     try {
@@ -206,11 +252,11 @@ GtpMove KataGoGtp::generate_move(Stone color, int board_size) {
         if (used != response->size() - 1)
             throw std::invalid_argument("coordinate");
     } catch (...) {
-        return {GtpMoveKind::error, -1, -1, "KataGo 返回了无效坐标"};
+        return {GtpMoveKind::error, -1, -1, "GTP 引擎返回了无效坐标"};
     }
     const int x = column - 'A' - (column > 'I'), y = board_size - row;
     if (column == 'I' || x < 0 || y < 0 || x >= board_size || y >= board_size)
-        return {GtpMoveKind::error, -1, -1, "KataGo 返回了越界坐标"};
+        return {GtpMoveKind::error, -1, -1, "GTP 引擎返回了越界坐标"};
     return {GtpMoveKind::place, x, y};
 }
 

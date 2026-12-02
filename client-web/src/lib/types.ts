@@ -70,6 +70,7 @@ export interface WireEvent {
   payload: Record<string, unknown>
 }
 export interface AiStatus {
+  engine?: string
   available: boolean
   reason: string
 }
