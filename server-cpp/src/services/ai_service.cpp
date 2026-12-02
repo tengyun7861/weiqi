@@ -14,7 +14,7 @@ std::string GameService::create_ai_room(int owner_id, int board_size, int main_t
     std::lock_guard lock(mutex_);
     auto &game = require_game(code);
     game.ai_white = true;
-    game.white_name = "KataGo";
+    game.white_name = "AI";
     {
         std::lock_guard database_lock(database_.mutex());
         sqlite3_stmt *statement{};
@@ -38,7 +38,7 @@ GameSnapshot GameService::ai_resign(const std::string &room_code) {
     std::lock_guard lock(mutex_);
     auto &game = require_game(room_code);
     if (!game.ai_white || game.finished || game.board.current_player() != Stone::white)
-        throw std::invalid_argument("当前不是 KataGo 回合");
+        throw std::invalid_argument("当前不是 AI 回合");
     if (!settle_clock(game)) {
         finish_game(room_code, game, "B+T", "timeout");
         const auto state = snapshot(room_code, game);
@@ -60,7 +60,7 @@ GameSnapshot GameService::ai_move(const std::string &room_code, int x, int y) {
     std::lock_guard lock(mutex_);
     auto &game = require_game(room_code);
     if (!game.ai_white || game.finished || game.board.current_player() != Stone::white)
-        throw std::invalid_argument("当前不是 KataGo 回合");
+        throw std::invalid_argument("当前不是 AI 回合");
     if (!settle_clock(game)) {
         finish_game(room_code, game, "B+T", "timeout");
         const auto state = snapshot(room_code, game);
@@ -69,7 +69,7 @@ GameSnapshot GameService::ai_move(const std::string &room_code, int x, int y) {
     }
     const auto result = game.board.play(x, y);
     if (!result.accepted)
-        throw std::invalid_argument("KataGo 返回了非法着法：" + result.error);
+        throw std::invalid_argument("AI 引擎返回了非法着法：" + result.error);
     game.moves.push_back({Stone::white, x, y});
     persist_move(game, game.moves.back(), result.captured);
     game.passes = 0;
@@ -85,7 +85,7 @@ GameSnapshot GameService::ai_pass(const std::string &room_code) {
     std::lock_guard lock(mutex_);
     auto &game = require_game(room_code);
     if (!game.ai_white || game.finished || game.board.current_player() != Stone::white)
-        throw std::invalid_argument("当前不是 KataGo 回合");
+        throw std::invalid_argument("当前不是 AI 回合");
     if (!settle_clock(game)) {
         finish_game(room_code, game, "B+T", "timeout");
         const auto state = snapshot(room_code, game);

@@ -81,7 +81,7 @@ GameService::ActiveGame &GameService::load_game(const std::string &room_code) {
     {
         std::lock_guard database_lock(database_.mutex());
         game.black_name = user_name(database_.handle(), black);
-        game.white_name = ai_white ? "KataGo" : user_name(database_.handle(), white);
+        game.white_name = ai_white ? "AI" : user_name(database_.handle(), white);
         sqlite3_stmt *statement{};
         sqlite3_prepare_v2(database_.handle(),
                            "SELECT COALESCE(result,''),COALESCE(finish_reason,'') FROM games WHERE id=?", -1,

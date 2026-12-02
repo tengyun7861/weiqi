@@ -18,6 +18,8 @@ HTTP JSON 包络：`{ "ok": true, "data": {}, "error": null }`。鉴权使用 `A
 | POST | `/api/v1/replay/import` | `{sgf}`；C++ 校验并生成复盘 |
 | POST | `/api/v1/ai/games` | `{boardSize}`；引擎就绪时创建人机局 |
 
+`GET /api/v1/katago` 的 `data` 返回 `{available, reason, engine}`，其中 `engine` 为当前选择的引擎名称，例如 `GNU Go` 或 `KataGo`。保留原路径是为了兼容已有客户端；网页不根据路径猜测引擎类型。
+
 ## WebSocket
 
 同源 `/ws`；最大消息 16 KiB，浏览器 Origin 校验当前 Host。连接后先发送：

@@ -5,6 +5,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace weiqi {
 enum class GtpMoveKind { place, pass, resign, error };
@@ -15,7 +16,7 @@ struct GtpMove {
     std::string error;
 };
 
-// Owns the local KataGo GTP subprocess. This is deliberately server-only:
+// Owns the selected local GTP subprocess (KataGo or GNU Go), server-side:
 // clients submit an intent and never receive an engine command line or model path.
 class KataGoGtp final {
   public:
@@ -26,6 +27,11 @@ class KataGoGtp final {
 
     [[nodiscard]] bool available() const noexcept;
     [[nodiscard]] std::string status();
+    [[nodiscard]] bool ready();
+    [[nodiscard]] std::pair<bool, std::string> probe();
+    [[nodiscard]] const std::string &name() const noexcept {
+        return name_;
+    }
     bool new_game(int board_size);
     bool play(Stone color, int x, int y, int board_size);
     [[nodiscard]] std::optional<std::pair<int, int>> genmove(Stone color, int board_size);
@@ -36,7 +42,9 @@ class KataGoGtp final {
     bool start_locked();
     [[nodiscard]] std::optional<std::string> command_locked(const std::string &command);
     [[nodiscard]] static std::string vertex(int x, int y, int board_size);
-    std::string command_line_;
+    std::wstring command_line_;
+    std::string name_{"KataGo"};
+    bool gnugo_{};
     std::string reason_;
     mutable std::mutex mutex_;
     void *process_{};

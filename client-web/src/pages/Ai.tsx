@@ -4,13 +4,14 @@ import { Icon } from '../components/Icon'
 import type { WeiqiModel } from '../hooks/useWeiqi'
 export function Ai({ model, onLogin }: { model: WeiqiModel; onLogin: () => void }) {
   const [size, setSize] = useState(9)
+  const engine = model.ai.engine || 'AI'
   return (
     <>
       <div className="page-heading">
         <div>
           <p className="intro-kicker">给自己一位耐心的对手。</p>
-          <h1>与 KataGo 下一局。</h1>
-          <p>从小棋盘练习，到完整一局。你执黑，KataGo 执白。</p>
+          <h1>与 {engine} 下一局。</h1>
+          <p>从小棋盘练习，到完整一局。你执黑，{engine} 执白。</p>
         </div>
       </div>
       <div className="ai-layout">
@@ -38,7 +39,7 @@ export function Ai({ model, onLogin }: { model: WeiqiModel; onLogin: () => void 
           {!model.ai.available && (
             <div className="engine-empty">
               <h3>AI 对手暂未上线</h3>
-              <p>网站管理员需要配置 KataGo 引擎与模型。你现在可以去大厅与朋友对弈。</p>
+              <p>网站管理员需要配置对弈引擎。你现在可以去大厅与朋友对弈。</p>
               <button className="button text-button" onClick={() => model.setPage('lobby')}>
                 前往棋局大厅
                 <Icon name="arrow" />

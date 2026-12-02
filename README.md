@@ -1,6 +1,6 @@
 # 弈境围棋 · 在线对弈与棋谱复盘
 
-弈境围棋是一款使用 **C++20 后端与 React / TypeScript 前端**的在线围棋网站，支持实时对弈、房间匹配、观战聊天、SGF 棋谱复盘，以及可选的 KataGo 人机对弈。
+弈境围棋是一款使用 **C++20 后端与 React / TypeScript 前端**的在线围棋网站，支持实时对弈、房间匹配、观战聊天、SGF 棋谱复盘，以及可选的 GNU Go / KataGo 人机对弈。
 
 打开浏览器即可进入大厅，与朋友开始一局棋，或回看棋谱中的每一步。网站提供 9、13、19 路棋盘，适配桌面与手机屏幕；棋盘采用 SVG 绘制，支持鼠标、触摸和键盘操作。
 
@@ -15,7 +15,7 @@
 | 账号与实时连接 | 注册与登录、会话鉴权、断线重连、刷新后的房间与座位恢复 |
 | 对局计时与聊天 | 主时间与单步读秒、超时判定、房间聊天与历史消息 |
 | 棋谱与复盘 | 对局记录、SGF 导入导出、逐手回看、停一手和提子后的局面还原 |
-| 可选人机对弈 | 通过 GTP 接入 KataGo，独立后台队列调度；未配置真实引擎时明确显示不可用 |
+| 可选人机对弈 | 通过 GTP 接入 GNU Go 或 KataGo，独立后台队列调度；未配置真实引擎时明确显示不可用 |
 
 棋规支持提子、自杀禁着、简单劫与中国数子，白贴 7.5。当前规则和 SGF 的具体范围见下方[功能边界](#功能边界)。
 
@@ -58,6 +58,15 @@ Set-Location .\weiqi
 浏览器打开 **http://127.0.0.1:8081**。已有本地仓库时，从构建命令开始执行。
 
 构建脚本依次执行前端依赖安装、lint、格式检查、生产构建、C++ 编译、CTest 与安装打包。首次构建会下载固定版本并校验哈希的 C++ 依赖；前端通过 `npm ci` 使用锁定依赖。
+
+Windows 构建脚本会查找 PATH、标准 CMake 安装目录及 Visual Studio 自带的 CMake，无需先手动修改 PATH。自定义安装可指定：
+
+```powershell
+.\scripts\build.ps1 -Configuration Debug -CMakeBin 'C:\Tools\CMake\bin'
+.\scripts\tests\cmake-tools.test.ps1
+```
+
+仓库通过 `.gitattributes` 将前端文件保持为 LF 换行，避免 Windows 的自动换行转换导致 Prettier 检查失败。已有 checkout 若仍报换行问题，可执行 `npm.cmd --prefix client-web run format` 重新规范工作副本。
 
 启动脚本默认使用 Release 后端、`client-web/dist` 网页与 `data/weiqi.sqlite3` 数据库。构建后的运行包位于 `build-msvc/site-package/bin/`，包含 `weiqi_server.exe` 和 `web/` 静态资源目录。数据库属于运行数据，需要单独保存。
 
@@ -123,11 +132,13 @@ npm.cmd --prefix client-web run dev
 ```powershell
 python -m pip install playwright
 python -m playwright install chromium
-# 使用独立测试数据库启动 C++ 服务；勿用正式业务数据库跑回归
-.\scripts\start.ps1 -DatabasePath .\verification\browser.sqlite3 -Port 8130
-# 另一个终端
-python .\scripts\web_e2e.py --url http://127.0.0.1:8130 --output verification
+# 完成 Debug 构建后，一条命令启动测试服务并执行回归
+python .\scripts\run_web_e2e.py --output verification/browser
+# 也可使用已安装的 Edge，无需下载 Chromium
+python .\scripts\run_web_e2e.py --browser 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 ```
+
+回归入口默认使用 Debug 服务、自动分配本机端口和临时数据库；结束或测试失败后关闭它启动的服务并清理数据库，服务日志保存在输出目录。验证 Release 时指定 `--configuration Release`。已有专用测试服务时，也可直接运行 `scripts/web_e2e.py --url http://127.0.0.1:8130`；勿使用正式业务数据库。
 
 浏览器回归覆盖三账号、双人落子与提子、聊天、刷新恢复、观战、页面切换、匹配、双停结束、认输、C++ 复盘、SGF 导入导出、手机宽度和会话撤销；截图与报告写入被忽略的 `verification/`。
 
@@ -136,6 +147,8 @@ C++ 测试分别覆盖棋规、核心服务、GTP 协议、HTTP API、WebSocket�
 数据库、模型、令牌、截图、编译产物与生成包不提交到仓库。C++ 格式遵循根目录 `.clang-format`；前端检查命令和模块扩展规范见 [AGENTS.md](AGENTS.md)。
 
 ## 功能边界
+
+GNU Go 本机人机对弈的安装、配置和验收方法见 [GNU Go 接入说明](docs/gnugo.md)。它通过现有 GTP 队列运行，无需配置 KataGo 模型。
 
 - 棋规支持落子、提子、自杀禁着、简单劫和中国数子，白贴 7.5；双停后按当前盘面自动计分。死活争议协商与超级劫尚未实现。
 - SGF 导入支持 9、13、19 路、正常轮流落子的单局主线，包含停一手与提子；暂不支持变化分支、摆子和让子，遇到这些内容会明确报错。

@@ -5,9 +5,8 @@
 namespace weiqi::api {
 void register_ai_routes(crow::SimpleApp &app, AuthService &auth, GameService &games, KataGoGtp &katago) {
     CROW_ROUTE(app, "/api/v1/katago")([&] {
-        const auto status = katago.status();
-        return reply(
-            true, {{"available", katago.available() && status == "KataGo GTP 已就绪"}, {"reason", status}});
+        const auto [ready, status] = katago.probe();
+        return reply(true, {{"available", ready}, {"reason", status}, {"engine", katago.name()}});
     });
     CROW_ROUTE(app, "/api/v1/ai/games").methods(crow::HTTPMethod::Post)([&](const crow::request &request) {
         const auto user = user_for(request, auth);
@@ -15,10 +14,8 @@ void register_ai_routes(crow::SimpleApp &app, AuthService &auth, GameService &ga
             return unauthorized();
         try {
             const auto body = json::parse(request.body);
-            if (!katago.available())
-                return reply(false, {}, katago.status(), 503);
-            const auto status = katago.status();
-            if (status != "KataGo GTP 已就绪")
+            const auto [ready, status] = katago.probe();
+            if (!ready)
                 return reply(false, {}, status, 503);
             const auto code = games.create_ai_room(user->id, body.value("boardSize", 19));
             return reply(true, {{"roomCode", code}}, {}, 201);
